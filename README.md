@@ -22,7 +22,9 @@ Dragging files from Finder (or any app) into an agent-shell buffer works identic
 agent-shell-macext posts native macOS notifications for key agent events:
 
 - **Turn complete** — when the agent finishes a turn, with a human-readable reason (Finished, Cancelled, Reached max token limit, etc.).
-- **Permission required** — when the agent is waiting for your approval.
+- **Permission required** — when the agent is waiting for your approval, including the tool title when present.
+- **Answer required** — when the agent sends an elicitation request, including the question text when present.
+- **Idle reminders** — follow-up reminders when an agent remains idle waiting for permission, an answer, or input; controlled by `agent-shell-macext-notify-idle` (default `t`, can be set buffer-locally).
 
 Notifications are smart about when to fire:
 
@@ -78,7 +80,8 @@ Regardless of the policy, files in system temporary directories (`/var/folders/`
   :custom
   (agent-shell-macext-file-copy-policy 'auto)    ; auto, always-copy, always-original
   (agent-shell-macext-notifications t)           ; enable native notifications
-  (agent-shell-macext-notify-current-buffer nil)) ; nil = suppress when shell/viewport is current and Emacs is focused
+  (agent-shell-macext-notify-current-buffer nil) ; nil = suppress when shell/viewport is current and Emacs is focused
+  (agent-shell-macext-notify-idle t))            ; non-nil = also notify on `idle' reminders
 ```
 
 ### Manual
@@ -91,5 +94,6 @@ Clone this repo and add it to your load path:
 (setq agent-shell-macext-file-copy-policy 'auto)    ; auto, always-copy, always-original
 (setq agent-shell-macext-notifications t)           ; enable native notifications
 (setq agent-shell-macext-notify-current-buffer nil) ; nil = suppress when shell/viewport is current and Emacs is focused
+(setq agent-shell-macext-notify-idle t)             ; non-nil = also notify on `idle' reminders
 (add-hook 'agent-shell-mode-hook #'agent-shell-macext-setup)
 ```
