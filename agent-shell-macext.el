@@ -230,6 +230,12 @@ Can be set buffer-locally to control behaviour per agent-shell buffer."
   :type 'boolean
   :group 'agent-shell-macext)
 
+(defcustom agent-shell-macext-notify-idle t
+  "When non-nil, show reminder notifications for `idle' events.
+Can be set buffer-locally to control behaviour per agent-shell buffer."
+  :type 'boolean
+  :group 'agent-shell-macext)
+
 (defun agent-shell-macext--agent-name (buffer)
   "Return a human-readable name for the agent in BUFFER."
   (buffer-name buffer))
@@ -244,6 +250,33 @@ Can be set buffer-locally to control behaviour per agent-shell buffer."
     ("cancelled"          "Cancelled")
     ((pred stringp)       (format "Stopped: %s" stop-reason))
     (_                    "Finished")))
+
+(defun agent-shell-macext--format-detail (prefix detail)
+  "Format notification PREFIX with optional non-empty string DETAIL."
+  (if (and (stringp detail) (not (string-empty-p detail)))
+      (concat prefix ": " detail)
+    prefix))
+
+(defun agent-shell-macext--describe-permission (data &optional idle)
+  "Return a notification message for a permission event with DATA.
+When IDLE is non-nil, format as an idle reminder."
+  (agent-shell-macext--format-detail
+   (if idle "Still waiting for permission" "Permission required")
+   (map-nested-elt data '(:tool-call :title))))
+
+(defun agent-shell-macext--describe-elicitation (data &optional idle)
+  "Return a notification message for an elicitation event with DATA.
+When IDLE is non-nil, format as an idle reminder."
+  (agent-shell-macext--format-detail
+   (if idle "Still waiting for an answer" "Answer required")
+   (map-elt data :message)))
+
+(defun agent-shell-macext--describe-idle (data)
+  "Return a human-readable reminder description for an idle event with DATA."
+  (pcase (map-elt data :idle-event)
+    ('permission-request  (agent-shell-macext--describe-permission data t))
+    ('elicitation-request (agent-shell-macext--describe-elicitation data t))
+    (_                    "Waiting for input")))
 
 (defun agent-shell-macext--notify (title message)
   "Show a native macOS notification with TITLE and MESSAGE."
@@ -281,15 +314,21 @@ viewport buffer is current and Emacs is focused, defers to
   "Handle agent-shell EVENT for BUFFER and show macOS notifications."
   (when (and agent-shell-macext-notifications
              (agent-shell-macext--should-notify-p buffer))
-    (let ((data (map-elt event :data))
-          (agent (agent-shell-macext--agent-name buffer)))
-      (pcase (map-elt event :event)
-        ('permission-request
-         (agent-shell-macext--notify agent "Permission required"))
-        ('turn-complete
-         (agent-shell-macext--notify
-          agent
-          (agent-shell-macext--describe-stop (map-elt data :stop-reason))))))))
+    (let* ((data (map-elt event :data))
+           (message
+            (pcase (map-elt event :event)
+              ('permission-request
+               (agent-shell-macext--describe-permission data))
+              ('elicitation-request
+               (agent-shell-macext--describe-elicitation data))
+              ('idle
+               (when (buffer-local-value 'agent-shell-macext-notify-idle buffer)
+                 (agent-shell-macext--describe-idle data)))
+              ('turn-complete
+               (agent-shell-macext--describe-stop (map-elt data :stop-reason))))))
+      (when message
+        (agent-shell-macext--notify (agent-shell-macext--agent-name buffer)
+                                    message)))))
 
 (defun agent-shell-macext--setup-notifications ()
   "Subscribe to agent-shell events and show macOS notifications."
